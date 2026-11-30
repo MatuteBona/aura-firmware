@@ -27,8 +27,9 @@
  *              o 5 a 600; 120). Todo o nada, enteros, guardado en NVS. Valen para los 4 lockers.
  *
  *   ALERTAS    (contrato v4.5, §3.5, con "puerta": <n> en details) intrusion (critical) ·
- *              arranque_puerta_abierta (high) · puerta_abierta (warning) · puerta_cerrada (info) ·
- *              limite_pulsos (warning).
+ *              arranque_puerta_abierta (high, con details.reinicio: encendido, ota, watchdog,
+ *              baja_tension, panico, software, usb, externo u otro) · puerta_abierta (warning) ·
+ *              puerta_cerrada (info) · limite_pulsos (warning).
  *
  *   REPORTE    config.abiertas = [0,1,0,0], de solo lectura.
  *
@@ -52,6 +53,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_task_wdt.h"
+#include "esp_system.h"
+#include "esp_ota_ops.h"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "driver/gpio.h"
@@ -105,6 +108,7 @@ static SemaphoreHandle_t lock_cfg;           /* cfg: la cambia set_config (tarea
 static SemaphoreHandle_t lock_locker;        /* gabinete: lo usan su tarea, "abrir" y el reporte */
 static gabinete_t gabinete;
 static volatile bool medir_ya = false;
+static const char *reinicio = "otro";        /* por qué arrancó la placa: va en arranque_puerta_abierta */
 
 static inline int64_t ahora_ms(void) { return esp_timer_get_time() / 1000; }
 
@@ -270,6 +274,35 @@ static bool ejecutar_comando(const char *comando, const cJSON *params, bool loca
     return false;
 }
 
+/* ============================== Motivo del arranque ============================== */
+/* Va en details.reinicio de arranque_puerta_abierta, para que AURA distinga un arranque en frío
+   (un corte de luz: alguien pudo abrir la cerradura sin energía) de un reinicio de la placa con la
+   luz prendida (OTA, watchdog), en el que el locker ya estaba abierto antes. Se llama en app_main,
+   antes de nodo_mesh_iniciar: una imagen nueva todavía está "a verificar". */
+static const char *motivo_reinicio(void)
+{
+    const esp_partition_t *corriendo = esp_ota_get_running_partition();
+    esp_ota_img_states_t estado;
+    if (corriendo != NULL && esp_ota_get_state_partition(corriendo, &estado) == ESP_OK &&
+        estado == ESP_OTA_IMG_PENDING_VERIFY) {
+        return "ota";                                    /* primer arranque de una imagen nueva */
+    }
+    switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:    return "encendido";        /* arranque en frío (o el botón RST) */
+    case ESP_RST_BROWNOUT:
+    case ESP_RST_PWR_GLITCH: return "baja_tension";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:
+    case ESP_RST_CPU_LOCKUP: return "watchdog";
+    case ESP_RST_PANIC:      return "panico";
+    case ESP_RST_SW:         return "software";         /* esp_restart(): un reinicio pedido */
+    case ESP_RST_USB:        return "usb";               /* al grabar por USB */
+    case ESP_RST_EXT:        return "externo";
+    default:                 return "otro";
+    }
+}
+
 /* ============================== Mediciones y acciones ============================== */
 static void medir(const bool abiertas[CANT_LOCKERS])
 {
@@ -295,7 +328,12 @@ static void alerta(const accion_t *a)
     char texto[64];
     snprintf(texto, sizeof(texto), "%s (locker %d)", a->mensaje, a->puerta);
     cJSON *d = cJSON_CreateObject();
-    if (d != NULL) cJSON_AddNumberToObject(d, "puerta", a->puerta);
+    if (d != NULL) {
+        cJSON_AddNumberToObject(d, "puerta", a->puerta);
+        if (strcmp(a->alerta, "arranque_puerta_abierta") == 0) {
+            cJSON_AddStringToObject(d, "reinicio", reinicio);
+        }
+    }
     ESP_LOGW(TAG, "ALERTA %s (%s): %s", a->alerta, severidad_texto(a->severidad), texto);
     nodo_mesh_alerta(a->alerta, severidad_texto(a->severidad), texto, d);
     cJSON_Delete(d);
@@ -403,6 +441,7 @@ void app_main(void)
     /* 1. Primero las cerraduras: los cuatro pines en 0 antes que cualquier otra cosa */
     salida_cerradura_reposo_inicial();
     salida_cerradura_iniciar();
+    reinicio = motivo_reinicio();
 
     uint64_t mascara = 0;
     for (int i = 0; i < CANT_LOCKERS; i++) mascara |= 1ULL << PIN_MICROSWITCH[i];
@@ -443,6 +482,7 @@ void app_main(void)
 
     ESP_LOGI(TAG, "Gabinete de %d lockers: pulso %d ms (tope %d), aviso %d s, intervalo %d s",
              CANT_LOCKERS, (int)cfg.pulso_ms, PULSO_TOPE_MS, (int)cfg.aviso_s, (int)cfg.intervalo_s);
+    ESP_LOGI(TAG, "Arranque: %s", reinicio);
     ESP_LOGI(TAG, "Apertura remota %s, cortar al abrir %s",
              ABRIR_REMOTO ? "HABILITADA (solo banco)" : "deshabilitada",
              CORTAR_AL_ABRIR ? "sí" : "no");

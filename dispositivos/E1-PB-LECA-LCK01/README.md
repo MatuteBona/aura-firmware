@@ -10,7 +10,7 @@
 | **Contrato que implementa** | [`CONTRATO_MQTT.md`](../../docs/CONTRATO_MQTT.md) v4.7 (propuesta en este mismo PR): `abrir`, `estado` y las alertas de la puerta de la v4.5, con varias puertas en un dispositivo (§3.1, §3.2, §3.3 y §3.5) |
 | **Decisiones** | [ADR-009](../../docs/adr/ADR-009-puertas-con-llavero-la-puerta-decide-y-aura-supervisa.md): cada locker es una puerta con cerradura por pulso y sensor de apertura |
 | **Basado en** | [`Mesh_Red_Completa/Mesh3_Hoja`](../../Mesh_Red_Completa/Mesh3_Hoja/), sobre la biblioteca `nodo_mesh`. El pulso (`cerradura_pulso.h`), la salida con corte por temporizador y la validación de `set_config` vienen del modelo [`_modelos/PUE-RFID`](../_modelos/PUE-RFID/) |
-| **Firmware** | tipo `aura-lockers`, versión `1.2.0` |
+| **Firmware** | tipo `aura-lockers`, versión `1.3.0` |
 | **Códigos anteriores** | ninguno |
 
 ## Qué hace
@@ -46,7 +46,7 @@ un microswitch.
 | Alimentación de la placa | 5 V por USB, o step-down 12 → 5 V al pin 5V | Nunca 12 V a la placa |
 | LED de estado | El de la SuperMini (GPIO8, activo en bajo) | Fijo: en la malla con aula · 1 Hz: sin aula · 4 Hz: buscando la malla |
 
-**Pines** (`main/pines.h`). **Propuesta, a definir con @miltonpozzo**:
+**Pines** (`main/pines.h`), revisados con @miltonpozzo:
 
 | Locker | Gate del MOSFET | Microswitch |
 |---|---|---|
@@ -77,6 +77,21 @@ Tres cosas que salieron en el banco y no son opcionales:
   llegan 1,6 V y el MOSFET no conduce. Con 470 Ω llegan 3,15 V.
 
 El camino de potencia (2,2 A) va por cables o borneras, no por las filas de un protoboard.
+
+### Grabar por USB con el gabinete instalado
+
+Instalado, la placa se alimenta con el step-down (12 → 5 V al pin 5V). Si se enchufa una PC por
+USB para grabar, quedan **dos fuentes de 5 V en paralelo**: en muchas SuperMini el pin 5V va directo
+al VBUS del USB, y el step-down puede mandar corriente al puerto de la PC. Además, por la masa común,
+la PC queda unida al −V de la fuente de 12 V (la salida de la switching es aislada de la red, así
+que eso no es un problema mientras ese −V no se conecte a tierra). Una de estas dos:
+
+- **Desconectar el step-down antes de enchufar el USB** (o apagar los 12 V, que también dejan sin
+  energía a las cerraduras). Grabar, desenchufar el USB y recién ahí volver a conectar. Es lo que
+  se hizo en el banco: los 12 V apagados al grabar y el USB desenchufado al probar.
+- **Un diodo Schottky a la salida del step-down** (1N5819 o SS34, el ánodo al step-down y el
+  cátodo al pin 5V), para que el USB no alimente al step-down al revés ni el step-down al USB. El
+  diodo baja unos 0,3 a 0,4 V: ajustar el step-down a 5,3 V para que al pin 5V lleguen unos 5 V.
 
 ### Protección de las bobinas y de la fuente
 
@@ -122,7 +137,7 @@ locker, con su número en `details.puerta` (`{"puerta": 2}`):
 | Tipo | `severity` | Cuándo |
 |---|---|---|
 | `intrusion` | `critical` | el locker se abrió sin un pulso suyo en curso y fuera de los 3 s de gracia que siguen a su pulso (la traba tarda en volver). Sale antes que cualquier otro mensaje del mismo cambio. El pulso de otro locker no cuenta |
-| `arranque_puerta_abierta` | `high` | la placa arrancó con ese locker abierto |
+| `arranque_puerta_abierta` | `high` | la placa arrancó con ese locker abierto. Trae además `details.reinicio`, por qué arrancó (ver abajo) |
 | `puerta_abierta` | `warning` | quedó abierto más de `aviso_s` |
 | `puerta_cerrada` | `info` | se cerró después de una `intrusion`, un `arranque_puerta_abierta` o un `puerta_abierta` |
 | `limite_pulsos` | `warning` | un `abrir` no se cumplió porque esa cerradura llegó a los 20 s energizada en el minuto |
@@ -136,6 +151,24 @@ fuerza, y AURA lo tiene que tratar igual.
 no se sabe qué pasó. Alcanza con un corte de luz: se corta, alguien abre el locker con la cerradura
 sin energía, vuelve la luz y AURA solo vería la puerta abierta. Un locker está siempre armado, así
 que vale la alerta que el contrato tiene para una puerta que arranca armada y abierta.
+
+**`details.reinicio`** (`esp_reset_reason()`, y la imagen todavía a verificar después de una OTA):
+
+| Valor | Qué fue | Cómo leer un locker abierto |
+|---|---|---|
+| `encendido` | arranque en frío: volvió la luz (o el botón RST) | pudo abrirse durante el corte, con la cerradura sin energía |
+| `baja_tension` | la tensión bajó de golpe (brownout) | casi un corte: ídem |
+| `ota` | primer arranque de una imagen nueva por la malla | la luz no se cortó: el locker ya estaba abierto antes |
+| `watchdog`, `panico` | la placa se colgó y se reinició sola | ídem: la luz no se cortó |
+| `software`, `usb`, `externo`, `otro` | un reinicio pedido, al grabar por USB o por otra causa | según el caso |
+
+**Después de un reinicio.** La placa no puede saber si un locker que encuentra abierto al arrancar
+era parte de un préstamo, y no guarda quién lo estaba usando. Lo recompone el conector, que tiene el
+historial (ver [`conectores/E1-PB-LECA-LCK01/`](../../conectores/E1-PB-LECA-LCK01/)): si antes del
+hueco en las mediciones el locker estaba cerrado, alerta `abierto_en_corte`; si ya estaba abierto y
+esa apertura empezó con su cerradura energizada, es la misma apertura autorizada y no alerta. Cuánto
+tiempo pasó sin conexión lo sabe AURA (el `last_seen` del dispositivo) y el conector (el hueco entre
+mediciones): la placa no lo puede medir a través de un corte de luz, porque no tiene reloj propio.
 
 ## Comandos
 

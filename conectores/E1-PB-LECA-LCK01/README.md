@@ -19,10 +19,36 @@ en una muestra no queda ningún estado válido, la descarta (`sin_estados_valido
 
 ## Alertas
 
-El conector no emite alertas propias: `intrusion`, `arranque_puerta_abierta`, `puerta_abierta`,
-`puerta_cerrada` y `limite_pulsos` las emite la placa, con los tipos del contrato v4.5 (§3.5) y
-el número de locker en `details.puerta`. Ver la ficha en
-[`dispositivos/E1-PB-LECA-LCK01/`](../../dispositivos/E1-PB-LECA-LCK01/).
+`intrusion`, `arranque_puerta_abierta`, `puerta_abierta`, `puerta_cerrada` y `limite_pulsos` las
+emite la placa, con los tipos del contrato v4.5 (§3.5) y el número de locker en `details.puerta`
+(ver la ficha en [`dispositivos/E1-PB-LECA-LCK01/`](../../dispositivos/E1-PB-LECA-LCK01/)). El
+conector no las repite.
+
+### Después de un corte
+
+Si la placa se reinicia o se queda sin conexión, al volver manda `arranque_puerta_abierta` por cada
+locker abierto: ella no puede saber si esa apertura era legítima. El conector lo recompone con el
+historial de las mediciones. Un **corte** es un hueco entre mediciones de más de 3 `intervalo_s`
+(del config vigente; 30 s si no está). En el primer dato después del hueco, por cada locker abierto:
+
+| Antes del corte | Qué hace el conector |
+|---|---|
+| cerrado | alerta **`abierto_en_corte`** (`high`): se abrió mientras la placa no lo veía (por ejemplo, con la cerradura sin energía en un corte de luz). El mensaje dice el locker y cuánto duró el hueco |
+| abierto, y esa apertura empezó con su `cerradura_<n>` en 1 (un pulso pedido, hasta 8 s antes) | nada: es la misma apertura autorizada, que sigue. Lo anota en el log |
+| abierto sin pulso | nada: la placa ya mandó `intrusion` cuando pasó |
+
+**Lo que falta del lado de AURA** (no entra en este conector ni en el SDK de hoy):
+
+- **Ver las alertas de la placa.** El SDK solo le pasa al conector los `data`. Con un
+  `al_recibir_alerta(alerta, ctx)`, el conector podría leer `arranque_puerta_abierta` y su
+  `details.reinicio` y cruzarlos con lo de arriba: un locker abierto con `reinicio: ota` o
+  `watchdog` (la luz no se cortó) no pudo abrirse durante el corte.
+- **El préstamo.** Las reglas del préstamo viven en el sistema de lockers del grupo. Cuando la
+  apertura remota esté habilitada, el cruce más fuerte es con el último `abrir` **aplicado** a ese
+  locker (AURA lo tiene en su registro de comandos, con su `command_id`) y con el préstamo en curso
+  del sistema de lockers: una puerta abierta durante un préstamo queda como parte de ese préstamo, y
+  no como un evento desconocido. Para eso, el contexto del conector tendría que poder leer los
+  últimos comandos del dispositivo.
 
 ## Probarlo
 

@@ -5,7 +5,7 @@
 import json
 import sys
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 CARPETA = Path(__file__).resolve().parent.parent
@@ -15,9 +15,16 @@ from aura_sdk import ContextoDePrueba, Mensaje, cargar_conector, procesar  # noq
 CERRADO = {f"puerta_{i}": 0 for i in range(1, 5)} | {f"cerradura_{i}": 0 for i in range(1, 5)}
 
 
-def msg(values, ingest_id="id-1"):
+T0 = datetime(2026, 11, 26, 18, 0, tzinfo=timezone.utc)
+
+
+def msg(values, ingest_id="id-1", s=0):
     return Mensaje(hw_id="mac-000000000000", values=values, ingest_id=ingest_id,
-                   ts=datetime(2026, 11, 26, 18, 0, tzinfo=timezone.utc))
+                   ts=T0 + timedelta(seconds=s))
+
+
+def estado(**cambios):
+    return CERRADO | cambios
 
 
 class Conector(unittest.TestCase):
@@ -73,6 +80,62 @@ class Conector(unittest.TestCase):
         self.assertEqual([v for _, v in self.ctx.serie("puerta_2")], [0, 0, 1, 0])
         self.assertEqual([v for _, v in self.ctx.serie("cerradura_2")], [0, 1, 0, 0])
         self.assertEqual([v for _, v in self.ctx.serie("puerta_1")], [0, 0, 0, 0])
+
+
+
+class DespuesDeUnCorte(unittest.TestCase):
+    """El locker aparece abierto en el primer dato después de un hueco: qué pasó durante el corte."""
+
+    def setUp(self):
+        self.manifiesto, self.conector = cargar_conector(CARPETA)
+        self.ctx = ContextoDePrueba(self.manifiesto, config={"intervalo_s": 30})
+        self.n = 0
+
+    def mandar(self, s, **cambios):
+        self.n += 1
+        r = procesar(self.conector, self.ctx, msg(estado(**cambios), ingest_id=f"id-{self.n}", s=s))
+        self.assertEqual(r.resultado, "persistido")
+
+    def tipos(self):
+        return [a.tipo for a in self.ctx.alertas]
+
+    def test_cerrado_antes_y_abierto_despues_de_un_corte(self):
+        self.mandar(0)
+        self.mandar(30)
+        self.mandar(600, puerta_2=1)                   # 9,5 min sin datos y el 2 aparece abierto
+        self.assertEqual(self.tipos(), ["abierto_en_corte"])
+        self.assertIn("Locker 2", self.ctx.alertas[0].mensaje)
+
+    def test_apertura_autorizada_que_sigue_despues_del_corte(self):
+        self.mandar(0)
+        self.mandar(10, cerradura_3=1)                 # pulso pedido
+        self.mandar(11, puerta_3=1)                    # abre; la placa corta el pulso al abrir
+        self.mandar(500, puerta_3=1)                   # corte y vuelve: sigue abierto
+        self.assertEqual(self.tipos(), [])
+
+    def test_intrusion_que_sigue_despues_del_corte_no_se_repite(self):
+        self.mandar(0)
+        self.mandar(20, puerta_1=1)                    # abierto sin pulso: la placa ya mandó intrusion
+        self.mandar(500, puerta_1=1)
+        self.assertEqual(self.tipos(), [])
+
+    def test_sin_corte_no_revisa(self):
+        self.mandar(0)
+        self.mandar(40, puerta_4=1)                    # 40 s: menos de 3 intervalos
+        self.assertEqual(self.tipos(), [])
+
+    def test_el_umbral_sigue_al_intervalo_configurado(self):
+        self.ctx = ContextoDePrueba(self.manifiesto, config={"intervalo_s": 600})
+        self.mandar(0)
+        self.mandar(900, puerta_2=1)                   # 15 min, con medición cada 10 min: no es corte
+        self.assertEqual(self.tipos(), [])
+
+    def test_un_pulso_viejo_no_autoriza_una_apertura_nueva(self):
+        self.mandar(0, cerradura_1=1)                  # pulso a las 18:00:00
+        self.mandar(3)
+        self.mandar(60, puerta_1=1)                    # se abre un minuto después, sin pulso
+        self.mandar(600, puerta_1=1)
+        self.assertEqual(self.tipos(), [])             # ya era intrusión (la avisó la placa)
 
 
 if __name__ == "__main__":

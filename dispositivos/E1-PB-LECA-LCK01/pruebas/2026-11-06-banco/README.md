@@ -38,7 +38,8 @@ veces lo que admite la FIT0620 (5 s). La 1.2.0 tiene un tope de 5 s.
 
 ## Lo que falta
 
-Se completa en `pruebas/2026-11-26-banco/` con la 1.2.0. Está montado el locker 1 (cerradura,
+Pendiente: la sesión de banco del 26/11 no se pudo hacer. Se completa en `pruebas/<fecha>-banco/`
+con la versión vigente cuando haya turno en el banco. Está montado el locker 1 (cerradura,
 MOSFET y microswitch); de los lockers 2 a 4 están los pines de los gates (sin MOSFET ni cerradura)
 y los de los microswitches, a GND con un cable para que se lean cerrados. La OTA (pruebas 4 a 8) y la
 prueba 9 quedan para después de este PR.

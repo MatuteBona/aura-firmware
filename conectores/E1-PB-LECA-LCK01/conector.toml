@@ -1,7 +1,7 @@
 # Manifiesto del conector del gabinete de lockers del pañol (LabECA): una placa, 4 lockers.
 # Ver CONTRIBUTING.md, "Tu conector".
 nombre  = "E1-PB-LECA-LCK01"
-version = "0.3.0"
+version = "0.4.0"
 sdk     = ">=1.2,<2"
 autores = ["MatuteBona", "agusferrero05", "bertolaco"]
 clase   = "conector:ConectorGabinete"

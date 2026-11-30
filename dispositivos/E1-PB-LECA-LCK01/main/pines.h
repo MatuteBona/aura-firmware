@@ -12,6 +12,16 @@
  *  - firmware: salida_cerradura_reposo_inicial() es lo PRIMERO de app_main y escribe 0 en cada pin
  *    antes de pasarlo a salida.
  * Medir con el tester, en cada gate, que queda en 0 V durante el arranque y con la placa borrada.
+ *
+ * Revisado con @miltonpozzo: ninguno de estos pines es de arranque, y GPIO2, 8, 9, 18/19 (USB
+ * nativo) y 21 quedan libres, asi que el USB y el boton BOOT siguen andando para grabar.
+ *
+ * PARA MAS ADELANTE (no romper esto):
+ *  - GPIO10 pasa a ser pin de arranque (elige la fuente del JTAG) si se quema el eFuse
+ *    STRAP_JTAG_SEL. En la etapa 2 de eFuses, ese NO se quema.
+ *  - GPIO0 y GPIO1 son los pines del cristal de 32 kHz: no activar un cristal externo
+ *    (CONFIG_RTC_CLK_SRC_EXT_CRYS), o el locker 1 y el 2 se quedan sin gate.
+ *  - Un quinto locker NO va en GPIO2, 8 ni 9 (arranque) ni en GPIO21 (UART del bootloader).
  */
 #include "driver/gpio.h"
 #include "locker_logica.h"

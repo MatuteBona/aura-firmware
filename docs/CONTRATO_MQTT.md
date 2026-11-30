@@ -785,6 +785,11 @@ En un dispositivo de varias puertas (v4.7) cada alerta de la puerta lleva el nú
 `details.puerta` (de 1 a N): `{"tipo": "intrusion", "severity": "critical", "message": "…",
 "details": {"puerta": 2}}`. Un locker está siempre armado: una puerta que arranca abierta da
 `arranque_puerta_abierta` (`high`), y una que se abre sin pulso, `intrusion`.
+`arranque_puerta_abierta` trae además `details.reinicio`, por qué arrancó la placa: `encendido`
+(arranque en frío), `baja_tension`, `ota`, `watchdog`, `panico`, `software`, `usb`, `externo` u
+`otro`. Un arranque en frío deja abierta la posibilidad de que la puerta se haya abierto durante el
+corte; un reinicio por OTA o watchdog, no (la luz no se cortó). El cruce con lo que pasó antes lo
+hace el conector, con el historial de las mediciones.
 
 Ante una `intrusion`, AURA manda `estado` enseguida; si la puerta no responde, o vuelve
 `nodo_no_alcanzable`, es otra alerta crítica. Una puerta armada que pasa a `offline` también lo es.
@@ -1037,7 +1042,7 @@ MAC del medidor. Mientras no se decida, sus mensajes se descartan:
 
 | Versión | Fecha | Cambio |
 |---|---|---|
-| 4.7 | 2026-11-26 | **Propuesta. Dispositivos de varias puertas** (el gabinete de lockers `E1-PB-LECA-LCK01`, `aura-firmware` #94). Compatible: solo agrega. Nuevos: `puerta_<n>` y `cerradura_<n>` en `values` (§3.1); `abiertas` (lista) en el `config` del reporte en lugar de `abierta` (§3.2); `abrir` con `puerta` obligatorio, el motivo `puerta_invalida` y una sola cerradura energizada a la vez (§3.3); `details.puerta` en las alertas de la puerta (§3.5). Una puerta sola no cambia. |
+| 4.7 | 2026-11-26 | **Propuesta. Dispositivos de varias puertas** (el gabinete de lockers `E1-PB-LECA-LCK01`, `aura-firmware` #94). Compatible: solo agrega. Nuevos: `puerta_<n>` y `cerradura_<n>` en `values` (§3.1); `abiertas` (lista) en el `config` del reporte en lugar de `abierta` (§3.2); `abrir` con `puerta` obligatorio, el motivo `puerta_invalida` y una sola cerradura energizada a la vez (§3.3); `details.puerta` en las alertas de la puerta y `details.reinicio` en `arranque_puerta_abierta` (§3.5). Una puerta sola no cambia. |
 | 4.6 | 2026-11-18 | **Propuesta. Aviso de gateway caído.** Compatible: solo agrega. Nuevos: el prefijo **`gw-`** para gateways LoRaWAN (§2.1), su `status` publicado por el `lorawan-bridge` en cada revisión con el estado de ChirpStack (`details.ultimo_reporte`, `motivo: "sin_reportes"`), qué hace AURA con el `status` del gateway y del bridge (`last_seen` desde `ultimo_reporte`, semáforo por `connection_status`, `avisos` del tablero) (§3.2), y el rechazo con 409 de los comandos a `gw-` y `svc-` (§3.3). Un backend anterior descarta `hw/gw-…` como tópico no reconocido. |
 | 4.5 | 2026-11-13 (ajustada el 2026-11-19) | **Propuesta. Puertas con llavero** ([ADR-009](adr/ADR-009-puertas-con-llavero-la-puerta-decide-y-aura-supervisa.md), `aura-firmware` #40 y #42). Compatible: solo agrega. Nuevos: **registros de evento** en `values` (§3.1), estado de solo lectura en `config` (§3.2), comandos **`tarjeta_agregar`**, **`tarjeta_quitar`**, **`tarjetas_vaciar`**, **`estado`** y **`abrir`** con sus motivos, formato del `hash` de la lista (§3.3) y las alertas de la puerta (§3.5). Regla: no se manda `ota` a una puerta armada. Pendiente 24. |
 | 4.4 | 2026-10-30 | **Propuesta. Seguridad de la actualización por la malla** (revisión de seguridad de la red, etapa 1). **Incompatible solo para quien use `forzar_tipo`**, que se elimina (`forzar_tipo_deshabilitado`). Nuevo comando **`autorizar_concentrador`** y `details.concentrador_autorizado` (§3.2, §3.3): el `rol` que declara una placa es solo un dato y AURA nunca autoriza por él; hasta que AURA autoriza un concentrador, el raíz no acepta los datos de sus hojas. `params.url` pasa a ser `https://`. Las imágenes van **firmadas por la cátedra** y la placa rechaza una sin firma (`imagen_invalida`). Pendiente 23 resuelto en parte (firma sin Secure Boot). |

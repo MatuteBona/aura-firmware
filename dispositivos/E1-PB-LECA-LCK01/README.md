@@ -10,7 +10,7 @@
 | **Contrato que implementa** | [`CONTRATO_MQTT.md`](../../docs/CONTRATO_MQTT.md) v4.7 (propuesta en este mismo PR): `abrir`, `estado` y las alertas de la puerta de la v4.5, con varias puertas en un dispositivo (§3.1, §3.2, §3.3 y §3.5) |
 | **Decisiones** | [ADR-009](../../docs/adr/ADR-009-puertas-con-llavero-la-puerta-decide-y-aura-supervisa.md): cada locker es una puerta con cerradura por pulso y sensor de apertura |
 | **Basado en** | [`Mesh_Red_Completa/Mesh3_Hoja`](../../Mesh_Red_Completa/Mesh3_Hoja/), sobre la biblioteca `nodo_mesh`. El pulso (`cerradura_pulso.h`), la salida con corte por temporizador y la validación de `set_config` vienen del modelo [`_modelos/PUE-RFID`](../_modelos/PUE-RFID/) |
-| **Firmware** | tipo `aura-lockers`, versión `1.3.0` |
+| **Firmware** | tipo `aura-lockers`, versión `1.3.1` |
 | **Códigos anteriores** | ninguno |
 
 ## Qué hace
@@ -213,9 +213,10 @@ En `idf.py menuconfig` → *Gabinete de lockers del panol (E1-PB-LECA-LCK01)*:
 |---|---|---|
 | `CONFIG_LOCKER_ABRIR_REMOTO` | **apagada** | Con la opción apagada, `abrir` se rechaza con `abrir_deshabilitado` (ADR-009, decisión 8). Se enciende **solo en el banco** |
 | `CONFIG_LOCKER_CORTAR_AL_ABRIR` | encendida | Corta el pulso de un locker apenas su microswitch marca abierto |
+| `CONFIG_LOCKER_PRUEBAS_BANCO` | **apagada** | Agrega el comando `prueba_reinicio`, solo para el banco: `{"modo":"software"}` reinicia la placa con `esp_restart()` a los 2 s (`reinicio: software`), y `{"modo":"watchdog"}` cuelga la tarea del gabinete hasta que el watchdog la reinicia, a los 5 s (`reinicio: watchdog`). Apagada, el comando no existe (`comando_desconocido`) |
 
-Para el banco hay un archivo aparte, `sdkconfig.banco`, que enciende la apertura remota en una
-carpeta de compilación separada, sin tocar el `sdkconfig` normal:
+Para el banco hay un archivo aparte, `sdkconfig.banco`, que enciende la apertura remota y el
+comando de prueba en una carpeta de compilación separada, sin tocar el `sdkconfig` normal:
 
 ```
 idf.py -B build-banco -D SDKCONFIG=build-banco/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.banco" build

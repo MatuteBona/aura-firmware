@@ -16,4 +16,13 @@ menu "Gabinete de lockers del panol (E1-PB-LECA-LCK01)"
             La traba de la FIT0620 es biselada: la puerta cierra sola con la traba afuera, asi que
             una vez abierta no hace falta seguir energizando. Sin esto, si la persona abre al
             segundo, la bobina sigue energizada el resto del pulso sin necesidad.
+    config LOCKER_PRUEBAS_BANCO
+        bool "Comando de prueba 'prueba_reinicio' (solo banco)"
+        default n
+        help
+            Agrega el comando prueba_reinicio, para probar en el banco la alerta
+            arranque_puerta_abierta con details.reinicio: {"modo":"software"} reinicia la placa
+            con esp_restart() a los 2 s (reinicio: software), y {"modo":"watchdog"} cuelga la
+            tarea del gabinete hasta que el watchdog de tareas reinicia la placa (a los 5 s;
+            reinicio: watchdog). Apagada, el comando no existe (comando_desconocido).
 endmenu

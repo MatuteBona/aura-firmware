@@ -137,6 +137,35 @@ class DespuesDeUnCorte(unittest.TestCase):
         self.mandar(600, puerta_1=1)
         self.assertEqual(self.tipos(), [])             # ya era intrusión (la avisó la placa)
 
+    def test_sin_historial_reciente_no_alerta(self):
+        self.mandar(0)
+        self.mandar(30 * 3600, puerta_2=1)             # 30 h sin datos: fuera de la ventana de 24 h
+        self.assertEqual(self.tipos(), [])
+
+    def test_las_consultas_al_historial_van_siempre_acotadas(self):
+        """En AURA, una serie sin `desde` trae 90 días: nunca se pide así."""
+        pedidos = []
+        original = self.ctx.serie
+
+        def serie(campo, desde=None, hasta=None):
+            pedidos.append((campo, desde, hasta))
+            return original(campo, desde=desde, hasta=hasta)
+
+        self.ctx.serie = serie
+        self.mandar(0)
+        self.mandar(10, cerradura_3=1)
+        self.mandar(11, puerta_3=1)
+        for s in range(41, 400, 30):                   # 12 mediciones con el locker abierto
+            self.mandar(s, puerta_3=1)
+        self.mandar(900, puerta_3=1)                   # y un corte
+        self.assertTrue(pedidos)
+        for campo, desde, hasta in pedidos:
+            self.assertIsNotNone(desde, campo)
+            self.assertLessEqual(hasta - desde, timedelta(hours=24))
+        # Sin corte, una sola consulta corta por medición; el corte suma la de 24 h y la del pulso
+        largas = [p for p in pedidos if p[2] - p[1] > timedelta(minutes=5)]
+        self.assertEqual(len(largas), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

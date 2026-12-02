@@ -37,6 +37,12 @@ historial de las mediciones. Un **corte** es un hueco entre mediciones de más d
 | abierto, y esa apertura empezó con su `cerradura_<n>` en 1 (un pulso pedido, hasta 8 s antes) | nada: es la misma apertura autorizada, que sigue. Lo anota en el log |
 | abierto sin pulso | nada: la placa ya mandó `intrusion` cuando pasó |
 
+Las consultas al historial van siempre acotadas (en AURA, una serie sin `desde` trae hasta 10 000
+puntos de 90 días). Con un locker abierto, cada medición pide solo el último umbral (3
+`intervalo_s`): si trae algo, no hubo corte. Solo si viene vacía busca el último valor hasta 24 h
+atrás; si tampoco hay nada, no alerta y queda la `arranque_puerta_abierta` de la placa. El estado de
+la cerradura se pide en una ventana de 8 s.
+
 **Lo que falta del lado de AURA** (no entra en este conector ni en el SDK de hoy):
 
 - **Ver las alertas de la placa.** El SDK solo le pasa al conector los `data`. Con un

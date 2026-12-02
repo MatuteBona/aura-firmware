@@ -59,6 +59,14 @@ prueba 9 quedan para después de este PR.
 5. **Alertas, con su número:** `intrusion` (abrir el locker 1 con la mano sin pulso),
    `puerta_abierta` (con `aviso_s` en 5) y `puerta_cerrada` al cerrarlo; **arrancar la placa con un
    locker abierto:** `arranque_puerta_abierta` con su número.
-6. **`set_config` inválido** (`{"pulso_ms": 150.7}`, `{"pulso_ms": 8000}`, `{"aviso_s": 3}`):
+6. **Reinicios con un locker abierto, y `details.reinicio`:**
+   - desenchufar la placa (cortar la alimentación) con el locker 1 abierto y volver a enchufarla:
+     `arranque_puerta_abierta` con `puerta: 1` y `reinicio: encendido`;
+   - con la imagen de banco, `prueba_reinicio` `{"modo":"software"}` (un `esp_restart()`) con el
+     locker 1 abierto: `reinicio: software`;
+   - ídem con `{"modo":"watchdog"}`: `reinicio: watchdog`;
+   - en el conector, después de un corte con un locker que estaba cerrado y se abrió desenchufado:
+     `abierto_en_corte`.
+7. **`set_config` inválido** (`{"pulso_ms": 150.7}`, `{"pulso_ms": 8000}`, `{"aviso_s": 3}`):
    `rechazado` y la configuración como estaba. **Una orden local** (botón del concentrador):
    `orden_local_no_admitida`.

@@ -108,6 +108,14 @@ static SemaphoreHandle_t lock_cfg;           /* cfg: la cambia set_config (tarea
 static SemaphoreHandle_t lock_locker;        /* gabinete: lo usan su tarea, "abrir" y el reporte */
 static gabinete_t gabinete;
 static volatile bool medir_ya = false;
+#if CONFIG_LOCKER_PRUEBAS_BANCO
+static volatile bool colgar_para_prueba = false;   /* prueba_reinicio watchdog */
+static void reiniciar_para_prueba(void *arg)
+{
+    (void)arg;
+    esp_restart();
+}
+#endif
 static const char *reinicio = "otro";        /* por qué arrancó la placa: va en arranque_puerta_abierta */
 
 static inline int64_t ahora_ms(void) { return esp_timer_get_time() / 1000; }
@@ -270,6 +278,31 @@ static bool ejecutar_comando(const char *comando, const cJSON *params, bool loca
         return false;
 #endif
     }
+#if CONFIG_LOCKER_PRUEBAS_BANCO
+    /* Solo banco: para probar arranque_puerta_abierta con details.reinicio */
+    if (strcmp(comando, "prueba_reinicio") == 0) {
+        const cJSON *m = cJSON_GetObjectItemCaseSensitive(params, "modo");
+        const char *modo = cJSON_IsString(m) ? m->valuestring : "";
+        if (strcmp(modo, "software") == 0) {
+            static esp_timer_handle_t t_reinicio;
+            const esp_timer_create_args_t a = {.callback = reiniciar_para_prueba, .name = "prueba"};
+            if (t_reinicio == NULL && esp_timer_create(&a, &t_reinicio) != ESP_OK) {
+                snprintf(motivo, tam, "error_interno");
+                return false;
+            }
+            esp_timer_start_once(t_reinicio, 2000 * 1000);   /* 2 s: que salga la respuesta */
+            ESP_LOGW(TAG, "PRUEBA: esp_restart() en 2 s");
+            return true;
+        }
+        if (strcmp(modo, "watchdog") == 0) {
+            colgar_para_prueba = true;                      /* la tarea deja de atender al watchdog */
+            ESP_LOGW(TAG, "PRUEBA: la tarea del gabinete se cuelga; el watchdog reinicia en 5 s");
+            return true;
+        }
+        snprintf(motivo, tam, "modo_invalido");
+        return false;
+    }
+#endif
     snprintf(motivo, tam, "comando_desconocido");
     return false;
 }
@@ -384,6 +417,13 @@ static void tarea_locker(void *arg)
     int64_t ultima = INT64_MIN / 2;                      /* la primera medición sale enseguida */
 
     for (;;) {
+#if CONFIG_LOCKER_PRUEBAS_BANCO
+        while (colgar_para_prueba) {
+            /* sin esp_task_wdt_reset(): el watchdog de tareas reinicia la placa. Las cerraduras
+               quedan como estaban; un pulso en curso lo corta su esp_timer */
+            vTaskDelay(pdMS_TO_TICKS(100));
+        }
+#endif
         esp_task_wdt_reset();
         int64_t ahora = ahora_ms();
         config_locker_t k = cfg_leer();
